@@ -1,165 +1,279 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, Image, ScrollView, ActivityIndicator, Alert, SafeAreaView, StatusBar } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { 
+  StyleSheet, Text, View, TouchableOpacity, Image, 
+  ActivityIndicator, SafeAreaView, StatusBar, ScrollView, Alert 
+} from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Ionicons } from '@expo/vector-icons'; // Modern icon set
-import axios from 'axios';
+import { LinearGradient } from 'expo-linear-gradient';
 
-export default function ProjectExpo() {
+export default function App() {
+  const [currentTab, setCurrentTab] = useState<'scanner' | 'profile'>('scanner');
   const [image, setImage] = useState<string | null>(null);
-  const [ocrResult, setOcrResult] = useState<string>("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [reportText, setReportText] = useState<string | null>(null);
+  const [profileData, setProfileData] = useState<any>(null);
 
-  // Remember to use your specific Laptop IP here
-  const BACKEND_URL = "http://YOUR_LOCAL_IP:8000/process-report"; 
+  // ⚠️ UPDATE THIS LINE WITH YOUR NEW HOTSPOT IPV4 ADDRESS ⚠️
+  const API_BASE_URL = 'http://10.10.0.116:5000'; 
 
-  const pickImage = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert("Permission Denied", "We need access to your gallery to scan reports.");
-      return;
-    }
-
-    let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 1,
-      base64: true,
-    });
-
-    if (!result.canceled) {
-      setImage(result.assets[0].uri);
-      sendToOCR(result.assets[0].base64);
+  // ==========================================
+  // PROFILE & TRACKER LOGIC
+  // ==========================================
+  const fetchProfile = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/profile/1`);
+      const data = await response.json();
+      if (data.success) {
+        setProfileData(data);
+      } else {
+        Alert.alert("Error", "Could not load profile.");
+      }
+    } catch (error) {
+      Alert.alert("Connection Error", "Is the Python server running?");
+    } finally {
+      setLoading(false);
     }
   };
 
-  const sendToOCR = async (base64: string | null | undefined) => {
-    if (!base64) return;
-    setLoading(true);
-    setOcrResult("");
+  useEffect(() => {
+    if (currentTab === 'profile') {
+      fetchProfile();
+    }
+  }, [currentTab]);
 
+
+  // ==========================================
+  // SCANNER LOGIC
+  // ==========================================
+  const handleScan = async () => {
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert("Permission Denied", "Camera access is required.");
+      return;
+    }
+    let result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true, base64: true, quality: 0.8,
+    });
+    if (!result.canceled && result.assets) {
+      setImage(result.assets[0].uri);
+      if (result.assets[0].base64) uploadImage(result.assets[0].base64);
+    }
+  };
+
+  const pickImage = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert("Permission Denied", "Gallery access is required.");
+      return;
+    }
+    let result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: true, base64: true, quality: 0.8,
+    });
+    if (!result.canceled && result.assets) {
+      setImage(result.assets[0].uri);
+      if (result.assets[0].base64) uploadImage(result.assets[0].base64);
+    }
+  };
+
+  const uploadImage = async (base64Image: string) => {
+    setLoading(true);
+    setReportText(null);
     try {
-      const response = await axios.post(BACKEND_URL, { image: base64 });
-      setOcrResult(response.data.extracted_text || "No text detected.");
+      const response = await fetch(`${API_BASE_URL}/analyze`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: base64Image }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        setReportText(data.text);
+        Alert.alert("Success", "Report saved to your profile!");
+      }
+      else Alert.alert("OCR Failed", data.error || "Could not read text.");
     } catch (error) {
-      setOcrResult("Connection Error: Is the backend server running?");
+      Alert.alert("Connection Error", "Check Python Server Terminal!");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>MedScan AI</Text>
-        <Ionicons name="medical" size={28} color="#0ea5e9" />
-      </View>
-
-      <ScrollView contentContainerStyle={styles.container}>
-        {/* Upload Card */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>New Scan</Text>
-          <Text style={styles.cardSubtitle}>Upload a lab report for instant AI analysis.</Text>
+    <View style={styles.container}>
+      <LinearGradient colors={['#1C1E22', '#0A0A0C']} style={styles.gradient}>
+        <SafeAreaView style={{ flex: 1 }}>
+          <StatusBar barStyle="light-content" />
           
-          <TouchableOpacity style={styles.uploadButton} onPress={pickImage}>
-            <Ionicons name="cloud-upload" size={24} color="#fff" />
-            <Text style={styles.buttonText}>Choose Document</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Image Preview Area */}
-        {image ? (
-          <View style={styles.previewContainer}>
-            <Image source={{ uri: image }} style={styles.previewImage} />
-            <TouchableOpacity style={styles.removeImage} onPress={() => setImage(null)}>
-              <Ionicons name="close-circle" size={30} color="#ef4444" />
+          {/* TOP NAVIGATION TABS */}
+          <View style={styles.navBar}>
+            <TouchableOpacity 
+              style={[styles.navBtn, currentTab === 'scanner' && styles.navBtnActive]}
+              onPress={() => setCurrentTab('scanner')}
+            >
+              <Text style={[styles.navText, currentTab === 'scanner' && styles.navTextActive]}>Scanner</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.navBtn, currentTab === 'profile' && styles.navBtnActive]}
+              onPress={() => setCurrentTab('profile')}
+            >
+              <Text style={[styles.navText, currentTab === 'profile' && styles.navTextActive]}>Profile</Text>
             </TouchableOpacity>
           </View>
-        ) : (
-          <View style={styles.placeholderCard}>
-            <Ionicons name="document-text-outline" size={60} color="#cbd5e1" />
-            <Text style={styles.placeholderText}>No document selected</Text>
-          </View>
-        )}
 
-        {/* Analysis Card */}
-        <View style={[styles.card, styles.resultCard]}>
-          <View style={styles.row}>
-            <Ionicons name="analytics" size={20} color="#0ea5e9" />
-            <Text style={styles.cardTitleInline}>Results</Text>
-          </View>
-          
-          {loading ? (
-            <View style={styles.loaderContainer}>
-              <ActivityIndicator size="large" color="#0ea5e9" />
-              <Text style={styles.loadingText}>Analyzing Report...</Text>
+          <ScrollView contentContainerStyle={styles.scrollContainer}>
+            
+            <View style={styles.header}>
+              <Text style={styles.title}>Project Expo</Text>
+              <Text style={styles.subtitle}>
+                {currentTab === 'scanner' ? 'OFFLINE OCR SCANNER' : 'PATIENT DASHBOARD'}
+              </Text>
             </View>
-          ) : (
-            <Text style={styles.resultText}>
-              {ocrResult || "Extracted text will appear here after scanning."}
-            </Text>
-          )}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+
+            {/* ========================================== */}
+            {/* SCANNER VIEW */}
+            {/* ========================================== */}
+            {currentTab === 'scanner' && (
+              <>
+                <View style={styles.glassCard}>
+                    <View style={styles.previewContainer}>
+                      {image ? (
+                        <Image source={{ uri: image }} style={styles.previewImage} />
+                      ) : (
+                        <View style={styles.placeholderBox}>
+                          <Text style={styles.placeholderText}>No Document Selected</Text>
+                        </View>
+                      )}
+                    </View>
+
+                    <TouchableOpacity style={styles.scanBtn} onPress={handleScan}>
+                      <Text style={styles.scanBtnText}>Scan Document  »</Text>
+                    </TouchableOpacity>
+
+                    <View style={styles.dividerContainer}>
+                      <View style={styles.line} /><Text style={styles.orText}>OR</Text><View style={styles.line} />
+                    </View>
+
+                    <TouchableOpacity style={styles.uploadBtn} onPress={pickImage}>
+                      <Text style={styles.uploadBtnText}>Choose from Gallery</Text>
+                    </TouchableOpacity>
+                </View>
+
+                {loading && (
+                  <View style={styles.loaderContainer}>
+                    <ActivityIndicator size="large" color="#FF6600" />
+                    <Text style={styles.loaderText}>Processing...</Text>
+                  </View>
+                )}
+
+                {reportText && (
+                  <View style={[styles.glassCard, { marginTop: 20 }]}>
+                      <View style={styles.resultHeaderRow}>
+                        <View style={styles.iconPlaceholder} />
+                        <Text style={styles.resultHeader}>Extracted Data</Text>
+                      </View>
+                      <View style={styles.resultDivider} />
+                      <Text style={styles.resultText}>{reportText}</Text>
+                  </View>
+                )}
+              </>
+            )}
+
+            {/* ========================================== */}
+            {/* PROFILE & TRACKER VIEW */}
+            {/* ========================================== */}
+            {currentTab === 'profile' && (
+              <>
+                {loading ? (
+                  <ActivityIndicator size="large" color="#FF6600" style={{marginTop: 50}} />
+                ) : profileData ? (
+                  <View style={{width: '100%'}}>
+                    {/* User Info Card */}
+                    <View style={styles.glassCard}>
+                      <Text style={styles.profileName}>{profileData.profile.name}</Text>
+                      <Text style={styles.profileDetails}>Age: {profileData.profile.age}</Text>
+                      <View style={styles.statsRow}>
+                        <View style={styles.statBox}>
+                          <Text style={styles.statNumber}>{profileData.profile.total_scans}</Text>
+                          <Text style={styles.statLabel}>Total Scans</Text>
+                        </View>
+                      </View>
+                    </View>
+
+                    {/* Progress Tracker / History List */}
+                    <Text style={styles.sectionTitle}>Recent Scans</Text>
+                    {profileData.history.map((scan: any, index: number) => (
+                      <View key={index} style={[styles.glassCard, { marginTop: 10, padding: 15, alignItems: 'flex-start' }]}>
+                        <Text style={styles.historyDate}>{scan.date}</Text>
+                        <View style={styles.resultDivider} />
+                        <Text style={styles.historyPreview} numberOfLines={3}>{scan.preview}</Text>
+                      </View>
+                    ))}
+                    {profileData.history.length === 0 && (
+                      <Text style={styles.placeholderText}>No scans yet. Go to the Scanner tab!</Text>
+                    )}
+                  </View>
+                ) : (
+                  <Text style={styles.placeholderText}>Could not load profile.</Text>
+                )}
+              </>
+            )}
+
+          </ScrollView>
+        </SafeAreaView>
+      </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#f8fafc' },
-  header: { 
-    flexDirection: 'row', 
-    justifyContent: 'space-between', 
-    alignItems: 'center', 
-    paddingHorizontal: 25, 
-    paddingVertical: 20, 
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0'
+  container: { flex: 1, backgroundColor: '#0A0A0C' },
+  gradient: { flex: 1 },
+  scrollContainer: { padding: 20, alignItems: 'center', paddingBottom: 50 },
+  
+  // Navigation Styles
+  navBar: { flexDirection: 'row', width: '100%', justifyContent: 'center', marginTop: 10, paddingHorizontal: 20 },
+  navBtn: { flex: 1, paddingVertical: 12, alignItems: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  navBtnActive: { borderBottomColor: '#FF5A1F' },
+  navText: { color: '#888C94', fontSize: 16, fontWeight: '600' },
+  navTextActive: { color: '#FFF' },
+
+  header: { width: '100%', marginBottom: 30, marginTop: 20, alignItems: 'center' },
+  title: { fontSize: 28, fontWeight: '700', color: '#FFFFFF' },
+  subtitle: { fontSize: 12, color: '#888C94', fontWeight: '600', letterSpacing: 2, marginTop: 4 },
+  
+  glassCard: {
+    width: '100%', borderRadius: 30, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)', padding: 20, alignItems: 'center',
   },
-  headerTitle: { fontSize: 22, fontWeight: '800', color: '#0f172a' },
-  container: { padding: 20 },
-  card: { 
-    backgroundColor: '#fff', 
-    borderRadius: 20, 
-    padding: 20, 
-    marginBottom: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 2
-  },
-  cardTitle: { fontSize: 18, fontWeight: '700', color: '#1e293b', marginBottom: 5 },
-  cardSubtitle: { fontSize: 14, color: '#64748b', marginBottom: 20 },
-  uploadButton: { 
-    backgroundColor: '#0ea5e9', 
-    flexDirection: 'row', 
-    alignItems: 'center', 
-    justifyContent: 'center', 
-    padding: 16, 
-    borderRadius: 14,
-    gap: 10
-  },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  previewContainer: { position: 'relative', marginBottom: 20 },
-  previewImage: { width: '100%', height: 250, borderRadius: 20, resizeMode: 'cover' },
-  removeImage: { position: 'absolute', top: 10, right: 10 },
-  placeholderCard: { 
-    height: 150, 
-    borderWidth: 2, 
-    borderColor: '#e2e8f0', 
-    borderStyle: 'dashed', 
-    borderRadius: 20, 
-    justifyContent: 'center', 
-    alignItems: 'center',
-    marginBottom: 20 
-  },
-  placeholderText: { color: '#94a3b8', marginTop: 10, fontWeight: '500' },
-  resultCard: { minHeight: 200 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 15 },
-  cardTitleInline: { fontSize: 18, fontWeight: '700', color: '#1e293b' },
-  resultText: { fontSize: 15, color: '#334155', lineHeight: 24 },
-  loaderContainer: { alignItems: 'center', marginTop: 30 },
-  loadingText: { marginTop: 15, color: '#0ea5e9', fontWeight: '600' }
+  
+  // Profile Styles
+  profileName: { fontSize: 24, fontWeight: 'bold', color: '#FFF', marginBottom: 5 },
+  profileDetails: { fontSize: 14, color: '#B0B3B8', marginBottom: 20 },
+  statsRow: { flexDirection: 'row', width: '100%', justifyContent: 'space-around', borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)', paddingTop: 15 },
+  statBox: { alignItems: 'center' },
+  statNumber: { fontSize: 22, fontWeight: 'bold', color: '#FF5A1F' },
+  statLabel: { fontSize: 12, color: '#888C94', marginTop: 4 },
+  sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#FFF', width: '100%', marginTop: 30, marginBottom: 10, paddingLeft: 10 },
+  historyDate: { fontSize: 14, fontWeight: 'bold', color: '#FF5A1F', marginBottom: 10 },
+  historyPreview: { fontSize: 13, color: '#B0B3B8', lineHeight: 20 },
+
+  // Scanner Styles (Same as before)
+  previewContainer: { width: '100%', height: 220, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.3)', marginBottom: 20, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)', overflow: 'hidden' },
+  previewImage: { width: '100%', height: '100%', resizeMode: 'cover' },
+  placeholderBox: { alignItems: 'center', justifyContent: 'center' },
+  placeholderText: { color: '#666', fontSize: 14, fontWeight: '500', textAlign: 'center' },
+  scanBtn: { backgroundColor: '#FF5A1F', width: '100%', paddingVertical: 18, borderRadius: 25, alignItems: 'center', elevation: 8 },
+  scanBtnText: { color: '#FFF', fontSize: 16, fontWeight: '700' },
+  dividerContainer: { flexDirection: 'row', alignItems: 'center', marginVertical: 20, paddingHorizontal: 20 },
+  line: { flex: 1, height: 1, backgroundColor: 'rgba(255,255,255,0.1)' },
+  orText: { marginHorizontal: 15, color: '#666', fontSize: 12, fontWeight: '600' },
+  uploadBtn: { paddingVertical: 16, width: '100%', alignItems: 'center', borderRadius: 25, backgroundColor: 'rgba(255,255,255,0.05)' },
+  uploadBtnText: { color: '#FFF', fontSize: 15, fontWeight: '600' },
+  loaderContainer: { marginVertical: 30, alignItems: 'center' },
+  loaderText: { marginTop: 12, color: '#FF5A1F', fontWeight: '500' },
+  resultHeaderRow: { flexDirection: 'row', alignItems: 'center', width: '100%', marginBottom: 15 },
+  iconPlaceholder: { width: 8, height: 20, backgroundColor: '#FF5A1F', borderRadius: 4, marginRight: 10 },
+  resultHeader: { fontSize: 18, fontWeight: '600', color: '#FFF' },
+  resultDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.1)', width: '100%', marginBottom: 15 },
+  resultText: { color: '#B0B3B8', fontSize: 14, lineHeight: 22, width: '100%' }
 });

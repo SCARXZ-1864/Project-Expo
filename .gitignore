@@ -7,7 +7,6 @@ node_modules/
 .expo/
 dist/
 web-build/
-expo-env.d.ts
 
 # Native
 .kotlin/
@@ -17,6 +16,13 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+node_modules/
+.expo/
+dist/
+npm-debug.*
+venv/
+__pycache__/
+*.json_key (Don't upload your Google API keys!)
 
 # Metro
 .metro-health-check*
