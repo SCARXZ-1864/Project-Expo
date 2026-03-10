@@ -45,3 +45,10 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+backend/service-account.json
+backend/instance/
+*.db
+
+.env
+backend/service-account.json

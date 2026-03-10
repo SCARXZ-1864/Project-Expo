@@ -14,7 +14,7 @@ export default function App() {
   const [profileData, setProfileData] = useState<any>(null);
 
   // ⚠️ UPDATE THIS LINE WITH YOUR NEW HOTSPOT IPV4 ADDRESS ⚠️
-  const API_BASE_URL = 'http://10.10.0.116:5000'; 
+  const API_BASE_URL = 'http://10.10.21.29:5000'; 
 
   // ==========================================
   // PROFILE & TRACKER LOGIC
